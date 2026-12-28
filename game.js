@@ -29,6 +29,7 @@
     fpsFrames: 0,
     pendulumAngle: 0,
     solenoidPulse: 0,
+    lastClick: null,
   };
 
   function setState(nextState) {
@@ -38,7 +39,30 @@
     engine.solenoidPulse = nextState === GameState.PLAYING ? 1 : 0;
   }
 
-  function handleAction() {
+  function restartGame() {
+    engine.state = GameState.PLAYING;
+    engine.stateTime = 0;
+    engine.totalTime = 0;
+    engine.pendulumAngle = 0;
+    engine.solenoidPulse = 1;
+    engine.lastClick = null;
+  }
+
+  function getCanvasCoords(event) {
+    const rect = canvas.getBoundingClientRect();
+    const scaleX = rect.width > 0 ? WIDTH / rect.width : 1;
+    const scaleY = rect.height > 0 ? HEIGHT / rect.height : 1;
+    return {
+      x: Math.max(0, Math.min(WIDTH, (event.clientX - rect.left) * scaleX)),
+      y: Math.max(0, Math.min(HEIGHT, (event.clientY - rect.top) * scaleY)),
+    };
+  }
+
+  function handleAction(coords = null) {
+    if (coords) {
+      engine.lastClick = { x: coords.x, y: coords.y, alpha: 1 };
+    }
+
     switch (engine.state) {
       case GameState.MENU:
         setState(GameState.PLAYING);
@@ -55,10 +79,17 @@
 
   window.addEventListener("keydown", (event) => {
     const key = event.key.toLowerCase();
-    if (key === " " || key === "enter") {
+    if (key === " " || event.code === "Space") {
       event.preventDefault();
-      handleAction();
-    } else if (key === "1") {
+      if (!event.repeat) {
+        handleAction();
+      }
+      return;
+    }
+
+    if (event.repeat) return;
+
+    if (key === "1") {
       setState(GameState.MENU);
     } else if (key === "2") {
       setState(GameState.PLAYING);
@@ -66,10 +97,15 @@
       setState(GameState.WIN);
     } else if (key === "4" || key === "l") {
       setState(GameState.LOSE);
+    } else if (key === "r") {
+      restartGame();
     }
   });
 
-  canvas.addEventListener("click", handleAction);
+  canvas.addEventListener("click", (event) => {
+    const coords = getCanvasCoords(event);
+    handleAction(coords);
+  });
 
   function update(dt) {
     engine.totalTime += dt;
@@ -81,6 +117,13 @@
 
     if (engine.solenoidPulse > 0) {
       engine.solenoidPulse = Math.max(0, engine.solenoidPulse - dt * 2.4);
+    }
+
+    if (engine.lastClick) {
+      engine.lastClick.alpha = Math.max(0, engine.lastClick.alpha - dt * 2.0);
+      if (engine.lastClick.alpha <= 0) {
+        engine.lastClick = null;
+      }
     }
   }
 
